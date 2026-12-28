@@ -27,7 +27,7 @@ Tre ord återkommer, och de betyder olika saker:
 | Ord | Vad |
 |---|---|
 | **Motorn** | Det här repot. Vyerna, stilen, bygget — det som är lika för alla. |
-| **Ett projekt** | Ett repo som använder motorn för sin egen roadmap. ABkoll, drilla och Helny i dag; listan står i `projekt.json`. |
+| **Ett projekt** | Ett repo som använder motorn för sin egen roadmap. ABkoll, drilla, Helny, osw och quizkeeper i dag; listan står i `projekt.json`. |
 | **Roadmapsidan** | Den byggda HTML-filen för ett projekt, publicerad som artefakt. Det är den läsarna öppnar. |
 
 ## Delarna
@@ -397,7 +397,7 @@ Helny` — ska
 1. klona eller uppdatera projektets repo,
 2. `npm install`, så att den pinnade motorn (eller en ny pinne, om en
    pinnflytts-PR redan mergats) hämtas,
-3. köra byggkommandot ur `projekt.json` — `npm run roadmap` för alla tre
+3. köra byggkommandot ur `projekt.json` — `npm run roadmap` för alla
    idag,
 4. verifiera den byggda sidan (öppna den, pröva snabbvalet, pennan och
    prompten — ett grönt bygge bevisar inte att sidan fungerar i webbläsaren),
@@ -408,7 +408,8 @@ Helny` — ska
 Projektnamnet är valfritt när sessionen redan bara har ett projektrepo
 öppet — bara **`Skapa roadmap`** räcker då. Med flera repo i sammanhanget
 pekar namnet ut vilket, och det ska matcha en `repo`-post i
-`projekt.json` (`ABkoll`, `drilla` eller `Helny` just nu).
+`projekt.json` (`ABkoll`, `drilla`, `Helny`, `osw` eller
+`quizkeeper` just nu).
 
 Är pinnen i `package.json` redan den senaste — inget att flytta, alltså
 inget att bygga om — säg det i stället för att publicera en oförändrad sida.
