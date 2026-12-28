@@ -12,8 +12,9 @@
   const FAS_ORDNING = K.fasOrdning;
   const OMRADE_ORDNING = K.omradeOrdning;
   const PRIO_ORDNING = K.prioOrdning;
-  const VAL_NYCKEL = K.nyckel + '-val';
-  const TEMA_NYCKEL = K.nyckel + '-tema';
+  // «-2» sedan Kanban och ljust blev förval: ett gammalt sparat val ska inte dölja dem.
+  const VAL_NYCKEL = K.nyckel + '-val-2';
+  const TEMA_NYCKEL = K.nyckel + '-tema-2';
   /**
    * Flaggan «obesvarad»: en post vars nästa steg inte är ett bygge.
    *
@@ -380,7 +381,7 @@
   let linsen = false;
   let fraga = '';        // normaliserad sökning
   let fragaRa = '';      // som skriven, för visning
-  let vy = 'kort';       // 'kort' | 'tabell' | 'kanban'
+  let vy = 'kanban';     // 'kort' | 'tabell' | 'kanban'
   let grupp = 'tid';     // 'tid' (fas) | 'omrade'
   let dragIndex = null;
   // Sant medan ett kanbankort dras. Rubriken öppnar panelen, och utan den här
@@ -1139,23 +1140,11 @@
 
   // ── Mörkt och ljust ─────────────────────────────────────────────
   /**
-   * Tre lägen, i den ordningen: **läsarens eget val, värdsidans stämpel,
-   * systemets läge.** Ljust ligger i botten av temafilen.
-   *
-   * Det mellersta och det sista är nytt, och det sista fungerade förut inte
-   * alls: `sattTema` stämplade alltid `data-theme` på `<html>`, och den
-   * stämpeln slår ut temafilens `@media (prefers-color-scheme)`. Kommentaren
-   * lovade «annars telefonens läge», men mediefrågan nåddes aldrig.
-   *
-   * Därför stämplas **ingenting** när läsaren inte valt själv — då gäller
-   * temafilens `:root` och dess mediefråga, alltså systemet. Och stämpeln som
-   * redan står på sidan när motorn startar lämnas i fred: en artefaktsida får
-   * den av värden när läsaren gjort ett uttalat temaval där, och att skriva
-   * över den vore att köra över ett val som redan är gjort.
+   * **Ljust är förvalet**, oavsett systemets och värdsidans läge. Mörkt får
+   * den som väljer det i vippan, och det valet sparas i webbläsaren.
    */
   const temaMork = document.getElementById('tema-mork');
   const temaLjus = document.getElementById('tema-ljus');
-  const morkMedia = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
 
   function visaTemaval(mork) {
     temaMork.setAttribute('aria-pressed', String(mork));
@@ -1166,10 +1155,6 @@
     visaTemaval(t === 'dark');
     if (spara) { try { localStorage.setItem(TEMA_NYCKEL, t); } catch (e) { /* strunta */ } }
   }
-  /** Inget val gjort: stämpla ingenting, och låt vippan visa vad systemet gav. */
-  function speglaSystemet() {
-    visaTemaval(!!(morkMedia && morkMedia.matches));
-  }
   function sparatTema() {
     try { return localStorage.getItem(TEMA_NYCKEL); } catch (e) { return null; }
   }
@@ -1178,22 +1163,13 @@
   temaLjus.addEventListener('click', () => sattTema('light', true));
 
   let tema = sparatTema();
-  if (tema !== 'dark' && tema !== 'light') {
-    const stampel = document.documentElement.dataset.theme;
-    tema = (stampel === 'dark' || stampel === 'light') ? stampel : null;
-  }
-  if (tema) sattTema(tema, false);
-  else speglaSystemet();
-
-  // Byter läsaren läge i systemet mitt i allt ska vippan sluta ljuga.
-  if (morkMedia && morkMedia.addEventListener) {
-    morkMedia.addEventListener('change', () => {
-      const sparat = sparatTema();
-      if (sparat !== 'dark' && sparat !== 'light' && !document.documentElement.dataset.theme) {
-        speglaSystemet();
-      }
-    });
-  }
+  if (tema !== 'dark' && tema !== 'light') tema = 'light';
+  sattTema(tema, false);
+  // Värdsidan kan stämpla om sidan efter att den ritats. Vippan är det som gäller.
+  new MutationObserver(() => {
+    const vill = temaMork.getAttribute('aria-pressed') === 'true' ? 'dark' : 'light';
+    if (document.documentElement.dataset.theme !== vill) document.documentElement.dataset.theme = vill;
+  }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 
   // ── Posten, öppnad från sin rubrik ──────────────────────────────
   /**

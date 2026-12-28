@@ -300,20 +300,13 @@ kontroll("linsen förklarar sig på filterraden", sida.includes("<b>Nästa upp</
 // något.
 kontroll("flaggorna räknas inom urvalet", sida.includes("n: inom.filter(i => obesvaradLage(i) === lage).length"));
 
-// Temat · ljust i botten, mörkt ur systemets läge, läsarens val överst.
-// Förut stämplade motorn alltid data-theme, och den stämpeln slog ut
-// temafilens mediefråga — «annars telefonens läge» var alltså aldrig sant.
+// Förvalen · ljust tema och Kanban, tills läsaren själv valt något annat.
 kontroll("temafilens botten är ljus", /:root \{\s*\n\s*color-scheme: light;/.test(sida));
-kontroll("mörkt kommer ur systemets läge",
-  sida.includes("@media (prefers-color-scheme: dark)") &&
-  sida.includes(':root:not([data-theme="light"])'));
 kontroll("vippan vinner åt båda hållen",
   sida.includes(':root[data-theme="light"]') && sida.includes(':root[data-theme="dark"]'));
-kontroll("inget val stämplar ingenting", sida.includes("function speglaSystemet"));
-kontroll("värdens egen stämpel skrivs inte över",
-  sida.includes("const stampel = document.documentElement.dataset.theme;"));
-kontroll("vippan slutar ljuga när systemet byter läge",
-  sida.includes("morkMedia.addEventListener('change'"));
+kontroll("ljust är förvalet oavsett system och värdsida",
+  sida.includes("if (tema !== 'dark' && tema !== 'light') tema = 'light';"));
+kontroll("Kanban är förvald vy", sida.includes("let vy = 'kanban';"));
 
 // Motorstämpeln · vilken motor sidan byggdes med.
 //
