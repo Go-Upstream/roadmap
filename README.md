@@ -209,18 +209,14 @@ som inte fanns visade inte det mönstret utan bara formen på det.
    `bas.css` läser — bygget kontrollerar det och stannar med en lista om något
    fattas.
 
-   **Ljust ligger i botten och mörkt kommer ur systemets läge.** Tre steg, i
-   den ordningen: läsarens val i vippan vinner alltid och sparas som
-   `data-theme`; annars gäller en `data-theme` som redan står på sidan
-   (artefaktvärden sätter en när läsaren valt tema där); annars temafilens
-   `@media (prefers-color-scheme: dark)`.
+   **Sidan öppnas ljus och i Kanban**, oavsett systemets och värdsidans läge.
+   Väljer läsaren mörkt i vippan, eller en annan vy, sparas det i webbläsaren
+   och gäller nästa gång.
 
    Kopierar du temafilen: ta med **alla fyra** blocken — `:root`, mediefrågan
    och de två `[data-theme]`-blocken. Bygget kontrollerar bara att varje token
-   är satt *någonstans* i filen, så ett tema utan mediefråga bygger grönt och
-   ger den som kör mörkt system en ljus sida. Vill man ha ett tema som alltid
-   är mörkt oavsett system: sätt samma mörka värden i `:root` och i
-   mediefrågan.
+   är satt *någonstans* i filen, och det är `[data-theme]`-blocken som styr
+   sidan när den visas.
 
 6. **Skriv `bygge.json`.** Sökvägar räknas från projektets rot.
 
