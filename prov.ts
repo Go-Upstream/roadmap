@@ -167,6 +167,81 @@ kontroll("snabbvalet går genom panelen", sida.includes("{ utkast: { fas: SKIPPA
 kontroll("snabbvalet ber om skälet", sida.includes("skriv in skälet"));
 kontroll("exemplet har döpt om hinken till Skippat", sida.includes("label: 'Skippat'"));
 
+// Den egna ordningen · räkningen i ordning.js, körd som den är.
+//
+// Det som kan gå tyst fel är inte draget utan mötet med dokumentet: en post
+// som sedan byggts klart ska inte hållas kvar i «Nu» av ett gammalt drag, och
+// en post som tillkommit ska synas även i en fas läsaren ordnat om.
+{
+  type Lage = { faser: Record<string, { lista: string[]; bas: string[] }>; flytt: Record<string, { ur: string; till: string }> };
+  type Kall = { n: string; fas: string }[];
+  const O = new Function(`${readFileSync(join(process.cwd(), "ordning.js"), "utf8")}
+    return { ordNycklar, ordTvatta, ordRakna, ordFlytta, ordPatch, ordSkillnad };`)() as {
+    ordNycklar: (t: string[]) => string[];
+    ordTvatta: (ra: unknown, f: string[]) => Lage;
+    ordRakna: (k: Kall, o: Lage, f: string[]) => Kall;
+    ordFlytta: (k: Kall, o: Lage, f: string[], n: string, till: string, plats?: object) => Lage;
+    ordPatch: (a: Lage, b: Lage) => { faser?: object; flytt?: object } | null;
+    ordSkillnad: (k: Kall, o: Lage, f: string[]) => {
+      flyttade: { n: string; fran: string; till: string }[]; omkastade: string[]; berorda: { fas: string; lista: string[]; resten: number }[];
+    };
+  };
+  const F = ["nu", "sedan", "klart"];
+  const tom: Lage = { faser: {}, flytt: {} };
+  const K = (s: string): Kall => s.split(" ").map((x) => ({ fas: x.split(":")[0]!, n: `p-${x.split(":")[1]!}` }));
+  const visa = (k: Kall, o: Lage) => O.ordRakna(k, o, F).map((p) => `${p.fas}:${p.n.slice(2)}`).join(" ");
+  const lika = (vad: string, fick: string, ska: string) => kontroll(vad, fick === ska, `fick ${fick}, skulle vara ${ska}`);
+
+  const k = K("nu:a nu:b nu:c sedan:d sedan:e klart:f");
+  lika("ordning: utan sparat gäller dokumentet", visa(k, tom), "nu:a nu:b nu:c sedan:d sedan:e klart:f");
+  const inom = O.ordFlytta(k, tom, F, "p-c", "nu", { fore: "p-a" });
+  lika("ordning: ett kort flyttas inom sin fas", visa(k, inom), "nu:c nu:a nu:b sedan:d sedan:e klart:f");
+  const mellan = O.ordFlytta(k, inom, F, "p-e", "nu", { efter: "p-c" });
+  lika("ordning: och till en annan fas, på rätt plats", visa(k, mellan), "nu:c nu:e nu:a nu:b sedan:d klart:f");
+  kontroll("ordning: ett släpp på samma plats ändrar ingenting", O.ordFlytta(k, inom, F, "p-a", "nu", { efter: "p-c" }) === inom);
+  const hem = O.ordFlytta(k, mellan, F, "p-e", "sedan", {});
+  kontroll("ordning: tillbaka till dokumentets fas är ingen flytt", Object.keys(hem.flytt).length === 0);
+
+  lika("ordning: en ny post syns, efter sin granne i dokumentet",
+    visa(K("nu:a nu:x nu:b nu:c sedan:d sedan:e klart:f"), inom), "nu:c nu:a nu:x nu:b sedan:d sedan:e klart:f");
+  lika("ordning: en borttagen post försvinner utan att resten rubbas",
+    visa(K("nu:b nu:c sedan:d sedan:e klart:f"), inom), "nu:c nu:b sedan:d sedan:e klart:f");
+  lika("ordning: har dokumentet flyttat posten vinner dokumentet",
+    visa(K("nu:a nu:b nu:c sedan:d klart:e klart:f"), mellan), "nu:c nu:a nu:b sedan:d klart:e klart:f");
+  lika("ordning: har dokumentet ordnat om fasen vinner dokumentet",
+    visa(K("nu:b nu:a nu:c sedan:d sedan:e klart:f"), inom), "nu:b nu:a nu:c sedan:d sedan:e klart:f");
+
+  const infort = K("nu:c nu:e nu:a nu:b sedan:d klart:f");
+  lika("ordning: införd i dokumentet ser sidan likadan ut", visa(infort, mellan), "nu:c nu:e nu:a nu:b sedan:d klart:f");
+  const kvar = O.ordSkillnad(infort, mellan, F);
+  kontroll("ordning: och då finns ingen skillnad kvar att föra in", !kvar.flyttade.length && !kvar.omkastade.length);
+  const d = O.ordSkillnad(k, mellan, F);
+  lika("ordning: skillnaden namnger flytten och fasen",
+    `${d.flyttade.map((x) => x.n + x.fran + x.till).join()} ${d.omkastade.join()}`, "p-esedannu nu");
+  const topp = O.ordSkillnad(k, O.ordFlytta(k, tom, F, "p-b", "nu", { fore: "p-a" }), F).berorda[0]!;
+  lika("ordning: den orörda svansen räknas inte upp", `${topp.lista.join()} ${topp.resten}`, "p-b,p-a 1");
+
+  const patch = O.ordPatch(inom, hem);
+  kontroll("ordning: två lika lägen ger ingen skrivning", O.ordPatch(inom, { faser: { ...inom.faser }, flytt: {} }) === null);
+  kontroll("ordning: bara det rörda skrivs", !!patch && Object.keys(patch.faser ?? {}).join() === "nu,sedan" && !patch.flytt,
+    JSON.stringify(patch));
+  const bort = O.ordPatch(mellan, tom);
+  kontroll("ordning: borttaget skrivs som null", (bort?.flytt as Record<string, unknown>)["p-e"] === null);
+  for (const skrap of [null, 7, { faser: [], flytt: "x" }, { faser: { nu: { lista: "a" } }, flytt: { "p-a": { ur: "nu", till: "finns-inte" }, "p-b": null } }]) {
+    lika(`ordning: skräp i lagringen ger dokumentets ordning (${JSON.stringify(skrap)})`, visa(k, O.ordTvatta(skrap, F)), visa(k, tom));
+  }
+  kontroll("ordning: lika rubriker får egna nycklar", new Set(O.ordNycklar(["Åäö!", "aao", "Aao"])).size === 3);
+}
+
+// Och kopplingen i motorn. Lagringen är valfri och kan utebli: då ska släppet
+// öppna en session som förut, och ingenting får skrivas innan det sparade lästs.
+kontroll("ordningen är avslagen tills projektet slår på den", sida.includes("K.sparaOrdning === true ? 'vantar' : 'av'"));
+kontroll("utan lagring öppnar släppet en session som förut",
+  sida.includes("ordLage === 'av' || ordLage === 'saknas'"));
+kontroll("inget går att ändra innan det sparade är läst", sida.includes("const kanOrdna = () => ordLage === 'klar'"));
+kontroll("handtaget finns för finger och tangentbord", sida.includes('class="kdra"') && sida.includes("touch-action: none"));
+kontroll("skalet bär ordningsraden", sida.includes('id="ordningsrad"') && sida.includes('id="ordning-for-in"'));
+
 // Prompten · posten läggs på i klartext sist. Utan det får en session en
 // rubrik och ingenting annat — beskrivningen, som är hela innehållet i en
 // roadmap-post, följde inte med, och sessionen börjar med att gissa.
