@@ -502,6 +502,54 @@ tr.grupprad .gantal { color: var(--ink-3); margin-left: var(--rum-2); }
 }
 .kflytt .text { font-size: var(--grad-fin); line-height: 1.55; }
 
+/* ── Den egna ordningen ──────────────────────────────────────────── */
+.kkort.flyttbar { position: relative; padding-right: 38px; user-select: none; -webkit-user-select: none; }
+.kdra {
+  position: absolute; top: 4px; right: 4px; width: 32px; height: 32px; padding: 7px;
+  appearance: none; background: none; border: 0; border-radius: var(--radie-s); color: var(--ink-3); cursor: grab;
+  /* Handtaget drar; resten av kortet rullar sidan som vanligt. */
+  touch-action: none; -webkit-touch-callout: none;
+}
+.kdra svg { display: block; width: 18px; height: 18px; pointer-events: none; }
+.kdra:hover, .kdra:focus-visible { color: var(--accent); }
+.kdra:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+@media (pointer: coarse) {
+  .kkort.flyttbar { padding-right: 48px; }
+  .kdra { top: 0; right: 0; width: 44px; height: 44px; padding: 12px; }
+  .kdra svg { width: 20px; height: 20px; }
+}
+.kkort.kkopia {
+  position: fixed; top: 0; left: 0; z-index: 60; margin: 0; pointer-events: none; transition: none;
+  border-color: var(--accent); box-shadow: 0 10px 28px rgb(0 0 0 / .22);
+}
+:root[data-drar], :root[data-drar] * { cursor: grabbing !important; }
+/* Linjen ligger mitt i mellanrummet och tar ingen plats: korten står stilla. */
+.kmarkor {
+  flex: none; height: 4px; margin: calc(var(--rum-2) / -2 - 2px) 0; border-radius: 2px;
+  background: var(--accent); pointer-events: none; position: relative; z-index: 1;
+}
+.ordningsrad {
+  position: sticky; bottom: var(--rum-3); z-index: 20; margin-top: var(--rum-5);
+  display: flex; align-items: center; justify-content: space-between; gap: var(--rum-3) var(--rum-4); flex-wrap: wrap;
+  padding: var(--rum-3) var(--rum-4); background: var(--band); border: 1px solid var(--line-stark);
+  border-radius: var(--radie-m); box-shadow: 0 6px 20px rgb(0 0 0 / .12);
+  font-size: var(--grad-fin); line-height: 1.5; color: var(--ink-2);
+}
+.ordningsrad[hidden] { display: none; }
+.ordningsrad[data-fel] { border-color: var(--serious); }
+.ordningsrad p { margin: 0; }
+.ordningsrad b { color: var(--ink); font-weight: 650; }
+.ordning-knappar { display: flex; align-items: center; gap: var(--rum-4); flex-wrap: wrap; }
+.ordning-knappar button, .ordning-knappar a {
+  appearance: none; background: none; border: 0; padding: 6px 0; cursor: pointer; font: inherit; font-weight: 600;
+  color: var(--ink-2); text-decoration: underline; text-underline-offset: 3px;
+}
+.ordning-knappar a { color: var(--accent); }
+.ordning-knappar [hidden] { display: none; }
+.ordning-knappar button:hover, .ordning-knappar a:hover { color: var(--ink); }
+.ordning-knappar :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+.bara-uppläst { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
 /* ── Tomt läge ───────────────────────────────────────────────────── */
 .tomt {
   margin-top: var(--rum-6); padding: var(--rum-7) var(--rum-5); text-align: center;

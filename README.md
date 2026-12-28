@@ -9,9 +9,11 @@ automatiskt.
 Sidan är en enda HTML-fil utan externa hämtningar. Den publiceras som en
 artefakt och läses lika gärna i en telefon som på en skärm.
 
-**Ingenting sparas i sidan.** Den är byggd ur projektets repo och skriver inte
-tillbaka. En ändring görs i dokumentet som äger uppgiften, sedan i `data.js`,
-och sedan byggs sidan om.
+**Posterna sparas inte i sidan.** Den är byggd ur projektets repo och skriver
+inte tillbaka. En ändring görs i dokumentet som äger uppgiften, sedan i
+`data.js`, och sedan byggs sidan om. Ett undantag, för det projekt som slår på
+det: **ordningen** kan läsaren dra om själv, och den minns sidan. Se
+[Egen ordning](#egen-ordning).
 
 **Motorn känner inte till något projekt.** Allt den behöver kommer ur `K`
 (konfigen) och `ITEMS` (datan), som byggs in före den. Därför bor den här och
@@ -34,6 +36,7 @@ Det som ligger i paketet, och som inte byts per projekt:
 
 | Fil | Vad |
 |---|---|
+| `ordning.js` | Den egna ordningen som räkning: rena funktioner, utan DOM och lagring |
 | `motor.js` | Vyerna, filterraden, sök, gruppering, sortering, kanban-drag |
 | `bas.css` | Layout och komponenter. Läser bara tokens |
 | `mall.html` | Skalet, med platshållare |
@@ -118,6 +121,10 @@ som inte fanns visade inte det mönstret utan bara formen på det.
      också **knapparna i prio-filtret**, i den ordningen. Ett projekt utan
      `prioOrdning` får ingen prio-kontroll alls i verktygsraden, i stället för
      en tom.
+   - `sparaOrdning` — sätt `true` för att låta läsaren **dra korten i valfri
+     ordning, också inom en fas, och få den sparad i sidan**. Kräver ett steg
+     vid publiceringen; se **Egen ordning** nedan. Utelämnas fältet öppnar ett
+     släpp i Kanban en session, och ingenting sparas.
    - `sidfot`, `kallor` — HTML. Bruksanvisningen för vyerna står i
      `mall.html` och behöver inte upprepas.
    - `prompt` — texterna. Det är den enda delen som är värd att lägga tid på.
@@ -136,7 +143,8 @@ som inte fanns visade inte det mönstret utan bara formen på det.
      vad du tänker göra, bygg sedan* — och var ändringen ska landa när den är
      gjord. `exempel/konfig.js` är skriven så och går att kopiera rakt av.
 
-     Fyra texter, alla fyra använda: `session` (Starta session), `andra`
+     Fyra texter, alla fyra använda (en femte, `ordning`, är valfri och hör till
+     `sparaOrdning`): `session` (Starta session), `andra`
      (pennan, öppnad utan att något ändrats), `flytt` (ett drag i Kanban) och
      `uppdatera` (varje konkret ändring i panelen, snabbvalet inräknat).
 
@@ -264,6 +272,41 @@ Rökprovet kontrollerar just det.
 
 Sprider du ett typsnitt med sidan gäller dess licens. Standardtemat använder
 bara systemtypsnitt, så där följer ingen licens med.
+
+## Egen ordning
+
+`sparaOrdning: true` i konfigen låter läsaren dra korten i Kanban dit de ska
+vara, också inom en fas. Kortvyn, tabellen och «Nästa upp» följer samma
+ordning. Med mus dras hela kortet, på en telefon i prickarna i hörnet, och med
+tangentbord flyttar piltangenterna när prickarna har fokus.
+
+**Lagringen är artefaktens egen databas**, i ett enda dokument:
+`ordning/roadmap`. Artefakten måste därför deklarera den. Första gången, i den
+här ordningen:
+
+1. Deklarera på den befintliga artefakten:
+   `{ "db": { "rules": [{ "path": "", "read": "view", "write": "admin" }] } }`.
+   Då läser alla som får öppna sidan ordningen, och bara ägaren och
+   redaktörer ändrar den.
+2. Publicera den byggda sidan på samma adress.
+
+Därefter räcker det att publicera som vanligt; deklarationen och det sparade
+följer med. Saknas databasen beter sig Kanban som i ett projekt utan
+`sparaOrdning`.
+
+**Dokumentet äger fortfarande posterna.** Sidan skriver aldrig till repot.
+Raden längst ned säger vad som skiljer, och «För in i dokumentet» öppnar en
+session med hela skillnaden som uppgift. Texten är `K.prompt.ordning(lista,
+FAS)` om projektet har en sådan, annars en allmän. När ändringen är införd och
+sidan byggd om försvinner skillnaden av sig själv.
+
+**Det som ändrats senast gäller, en fas i taget.** Det sparade bär med sig hur
+dokumentet såg ut när det sparades. Har dokumentet flyttat en post eller ordnat
+om en fas sedan dess vinner dokumentet. En post som bara tillkommit ställs
+efter den den står efter i dokumentet.
+
+**Rubriken är nyckeln**, eftersom posterna inte har något id. Byter en post
+rubrik tappar den sin plats och ställs där dokumentet har den.
 
 ## Ändra i motorn
 
@@ -408,8 +451,8 @@ inget att bygga om — säg det i stället för att publicera en oförändrad si
 - **Sidan är bred.** Tabellen har `min-width: 780px` i en ram som scrollar i
   sidled, så på en telefon syns rubrikkolumnen först. Därför startar en
   session både från rubriken och från åtgärdscellen.
-- **En flytt i Kanban ändrar ingenting, men öppnar sessionen direkt vid
-  släppet** — utan ett extra klick, till skillnad från panelens ändringar
+- **Utan `sparaOrdning` ändrar en flytt i Kanban ingenting, men öppnar
+  sessionen direkt vid släppet** — utan ett extra klick, till skillnad från panelens ändringar
   (snabbvalet ⊘ inräknat), som väntar på ett eget. Den öppnade fliken bär en
   prompt som föreslår ändringen i dokumentet posten kommer ur; det är
   sessionen som gör den, aldrig sidan.

@@ -136,6 +136,188 @@
   }
 
 
+  // ── Den egna ordningen ──────────────────────────────────────────
+  /**
+   * `K.sparaOrdning` låter läsaren dra korten i valfri ordning, också inom en
+   * fas, och sidan minns det. Räkningen står i ordning.js; här bor läget.
+   *
+   * Lagringen är artefaktens egen databas (`db`). Den finns bara i en
+   * publicerad sida som deklarerat den, kommer först en stund efter att sidan
+   * ritats, och kan utebli helt. **Sidan ritas därför alltid utan den**, och
+   * utan den beter sig Kanban precis som för ett projekt som inte slagit på
+   * ordningen: ett släpp i en annan kolumn öppnar en session.
+   *
+   *   av      projektet har inte slagit på det
+   *   vantar  lagringen har inte svarat än: visa, men låt ingen ändra
+   *   klar    det sparade är läst och går att ändra
+   *   lasbar  läsaren får se ordningen men inte ändra den
+   *   saknas  ingen lagring i den här vyn
+   *   bruten  lagringen försvann medan sidan var öppen
+   */
+  let ordLage = K.sparaOrdning === true ? 'vantar' : 'av';
+  const ORD_PA = ordLage !== 'av';
+  const ORD_DOKUMENT = 'ordning/roadmap';
+  /** Fasen i dokumentet. `it.fas` är fasen som visas, och den kan vara flyttad. */
+  const ordKallfas = new Map(ITEMS.map(it => [it, it.fas]));
+  const ordNamn = ordNycklar(ITEMS.map(it => it.t));
+  const ordPost = new Map(ITEMS.map((it, i) => [ordNamn[i], it]));
+  const ordNyckel = new Map(ITEMS.map((it, i) => [it, ordNamn[i]]));
+  const ordKall = ITEMS.map((it, i) => ({ n: ordNamn[i], fas: it.fas }));
+  let ordNu = { faser: {}, flytt: {} };     // det som visas
+  let ordSparad = ordNu;                    // det lagringen senast bekräftat
+  let ordHistorik = [];                     // för «Ångra», bara det här besöket
+  let ordSparar = false, ordFel = false, ordSen = false, ordNyss = false;
+  let ordRef = null, ordFinns = false, ordVantandeSnap = null;
+  const kanOrdna = () => ordLage === 'klar';
+
+  /** Räknar fram ordningen och ställer ITEMS i den. Alla vyer läser ITEMS. */
+  function ordTillampa() {
+    if (!ORD_PA) return;
+    ITEMS.splice(0, ITEMS.length, ...ordRakna(ordKall, ordNu, FAS_ORDNING).map(p => {
+      const it = ordPost.get(p.n);
+      it.fas = p.fas;
+      return it;
+    }));
+  }
+
+  /**
+   * Hela skillnaden mot dokumentet, som en uppgift till en session. Det är så
+   * ordningen kommer tillbaka dit posterna bor; sidan skriver aldrig dit själv.
+   */
+  function ordPrompt() {
+    const d = ordSkillnad(ordKall, ordNu, FAS_ORDNING);
+    const t = (n) => ordPost.get(n).t;
+    const rader = [];
+    if (d.flyttade.length) {
+      rader.push('Flytta mellan faserna:');
+      d.flyttade.forEach(x => rader.push(`- "${t(x.n)}": från ${FAS[x.fran].label} till ${FAS[x.till].label}`));
+      if (d.flyttade.some(x => x.till === SKIPPA.fas))
+        rader.push(`Fråga mig varför det som hamnar i ${FAS[SKIPPA.fas].label} valdes bort, och skriv in skälet.`);
+      rader.push('');
+    }
+    d.berorda.forEach(b => {
+      rader.push(`Ordningen i ${FAS[b.fas].label}:`);
+      b.lista.forEach((n, i) => rader.push(`${i + 1}. ${t(n)}`));
+      if (b.resten) rader.push(`Därefter ${b.resten === 1 ? 'den sista posten' : `de övriga ${b.resten}`} som förut.`);
+      rader.push('');
+    });
+    const lista = rader.join('\n').trim();
+    return K.prompt.ordning ? K.prompt.ordning(lista, FAS)
+      : `Jag har ändrat ordningen på roadmapsidan. För in den i det dokument posterna kommer ur, ` +
+        `och ändra ingenting annat.\n\n${lista}\n\n${K.regler || ''}`.trimEnd();
+  }
+
+  function ordRitaRad() {
+    const rad = document.getElementById('ordningsrad');
+    if (!rad) return;
+    const d = ORD_PA ? ordSkillnad(ordKall, ordNu, FAS_ORDNING) : null;
+    const skiljer = !!d && (d.flyttade.length > 0 || d.omkastade.length > 0);
+    rad.hidden = !(ordFel || (ORD_PA && ordLage !== 'vantar' && ordLage !== 'saknas' && (skiljer || ordNyss || ordHistorik.length)));
+    if (rad.hidden) return;
+    const delar = [];
+    if (d.flyttade.length) delar.push(`${d.flyttade.length} ${d.flyttade.length === 1 ? 'flyttad post' : 'flyttade poster'}`);
+    if (d.omkastade.length) delar.push('ny ordning i ' + d.omkastade.map(f => FAS[f].label).join(', '));
+    const status = ordFel ? 'Inte sparat.' : ordSparar ? 'Sparar …' : ordLage === 'bruten' ? 'Kontakten är bruten.' : 'Sparat.';
+    const text = ordFel ? 'Ändringen ligger kvar här tills du försöker igen.'
+      : ordLage === 'bruten' ? 'Ladda om sidan för att kunna ändra ordningen igen.'
+      : skiljer ? `Skiljer sig från dokumentet: ${delar.join(', ')}.` : 'Samma ordning som i dokumentet.';
+    document.getElementById('ordning-text').innerHTML = `<b>${status}</b> ${esc(text)}`;
+    rad.toggleAttribute('data-fel', ordFel || ordLage === 'bruten');
+    document.getElementById('ordning-igen').hidden = !ordFel;
+    document.getElementById('ordning-angra').hidden = !(kanOrdna() && ordHistorik.length);
+    document.getElementById('ordning-aterstall').hidden = !(kanOrdna() && skiljer);
+    const lanken = document.getElementById('ordning-for-in');
+    lanken.hidden = !skiljer || ordFel;
+    if (skiljer) lanken.href = lank(ordPrompt());
+  }
+
+  /** Byter läge, ritar direkt och sparar efteråt. */
+  function ordSatt(ny) {
+    ordNu = ny;
+    ordTillampa();
+    ordSpara();
+    ritaAllt();
+  }
+  function ordAndra(ny) {
+    if (ny === ordNu || !kanOrdna()) return false;
+    ordHistorik.push(ordNu);
+    ordSatt(ny);
+    return true;
+  }
+  const ordFlyttaPost = (it, till, plats) =>
+    ordAndra(ordFlytta(ordKall, ordNu, FAS_ORDNING, ordNyckel.get(it), till, plats));
+
+  /**
+   * En skrivning i taget. Dras fler kort medan en pågår skrivs skillnaden
+   * efteråt, i ett svep, och bara de faser som rörts: två personer som ordnar
+   * varsin fas skriver då inte över varandra.
+   */
+  async function ordSpara() {
+    if (ordSparar || !ordRef) return;
+    ordSparar = true; ordFel = false;
+    const lageForut = ordLage;
+    let omforsok = 0;
+    for (;;) {
+      const mal = ordNu, patch = ordPatch(ordSparad, mal);
+      if (!patch) break;
+      ordVantandeSnap = null;
+      try {
+        if (ordFinns) await ordRef.update(patch);
+        else await ordRef.set({ faser: mal.faser, flytt: mal.flytt });
+        ordFinns = true; ordSparad = mal; ordNyss = true; omforsok = 0;
+      } catch (e) {
+        const kod = e && e.code;
+        if (kod === 'invalid_argument' && ordFinns) { ordFinns = false; continue; } // borttaget av någon annan
+        if (kod === 'invalid_argument') {   // läsaren får inte skriva
+          ordLage = 'lasbar'; ordNu = ordSparad; ordHistorik = []; ordTillampa();
+          break;
+        }
+        if (kod === 'unavailable' && omforsok++ < 1) {
+          await new Promise(k => setTimeout(k, 400 + Math.random() * 800));
+          continue;
+        }
+        ordFel = true;
+        break;
+      }
+    }
+    ordSparar = false;
+    const snap = ordVantandeSnap; ordVantandeSnap = null;
+    if (snap && !ordFel) ordTaEmot(snap);
+    // Korten står redan rätt; bara raden har något nytt att säga. Att rita om
+    // allt här hade dessutom ryckt undan ett drag som hunnit börja.
+    if (ordLage !== lageForut) ritaAllt(); else ordRitaRad();
+  }
+
+  /** Det lagringen säger. Väntar medan något dras eller sparas. */
+  function ordTaEmot(snap) {
+    if (ordSparar || ordFel || drag) { ordVantandeSnap = snap; return; }
+    const sakert = !(snap.metadata && snap.metadata.fromCache);
+    if (!sakert && !snap.exists) return;    // en tom kopia säger inget om vad som är sparat
+    const ny = ordTvatta(snap.exists ? snap.data() : null, FAS_ORDNING);
+    const forut = ordLage;
+    if (sakert) {
+      ordFinns = snap.exists; ordSen = false;
+      if (ordLage === 'vantar') ordLage = 'klar';
+    }
+    const nytt = !!ordPatch(ordNu, ny);
+    ordSparad = ny;
+    if (nytt) { ordNu = ny; ordHistorik = []; ordTillampa(); }
+    if (nytt || forut !== ordLage) ritaAllt();
+  }
+
+  async function ordStarta() {
+    if (!ORD_PA) return;
+    document.getElementById('fot-ordning').hidden = false;
+    let db = null;
+    if (window.claude && typeof window.claude.use === 'function') {
+      setTimeout(() => { if (ordLage === 'vantar') { ordSen = true; ritaKanban(); } }, 10000);
+      try { db = await window.claude.use('db'); } catch (e) { db = null; }
+    }
+    if (!db) { ordLage = 'saknas'; ritaAllt(); return; }
+    ordRef = db.doc(ORD_DOKUMENT);
+    ordRef.onSnapshot(ordTaEmot, () => { ordLage = 'bruten'; ritaAllt(); });
+  }
+
   // ── Djuplänkar · öppnar en session med posten förifylld ──────────
   // Prompten skickas inte automatiskt, och texten i den hör till projektet,
   // inte till motorn — den står i konfigens prompt-block.
@@ -157,6 +339,7 @@
    */
   function promptKontext(it) {
     const f = FAS[it.fas];
+    const urFas = ordKallfas.get(it);
     const rader = [
       '',
       '--- Posten, ur roadmapen ---',
@@ -165,6 +348,8 @@
       `Leverans: ${f.label}${f.desc ? ` — ${f.desc}` : ''}`,
       `Område: ${it.omr}`,
     ];
+    if (urFas && urFas !== it.fas)
+      rader.push(`Obs: posten är flyttad på sidan. I dokumentet står den ännu i ${FAS[urFas].label}.`);
     if (it.prio) rader.push(`Prio: ${it.prio} (ordningen inom ${f.label}, inte mellan leveranser)`);
     rader.push(`Källa: ${it.k} — posten kommer därifrån, så det dokumentet ändras först.`);
     const lage = obesvaradLage(it);
@@ -239,7 +424,8 @@
       return ITEMS
         .filter(i => i.fas === PAGAENDE && !obesvaradLage(i))
         .filter(traffar)
-        .sort((a, b) => (prioRang(a) - prioRang(b)) || a.t.localeCompare(b.t, 'sv'));
+        // Har projektet en egen ordning är det den som gäller: ITEMS står redan i den.
+        .sort((a, b) => ORD_PA ? 0 : (prioRang(a) - prioRang(b)) || a.t.localeCompare(b.t, 'sv'));
     }
     return (fasFilter ? ITEMS.filter(i => i.fas === fasFilter)
       : ITEMS.filter(i => fraga || visaArkiv || !arArkiv(i.fas)))
@@ -398,7 +584,7 @@
     // före avdelaren och ser annorlunda ut.
     if (PAGAENDE) {
       html += `<button type="button" class="lins" id="lins" aria-pressed="${linsen}" ` +
-        `title="${esc(FAS[PAGAENDE].label)} — utan det som väntar på svar, sorterat på prio">` +
+        `title="${esc(FAS[PAGAENDE].label)} — utan det som väntar på svar, ${ORD_PA ? 'i din ordning' : 'sorterat på prio'}">` +
         'Nästa upp</button><span class="avdelare" aria-hidden="true"></span>';
     }
 
@@ -509,7 +695,7 @@
       const blockerade = ITEMS.filter(i => i.fas === PAGAENDE && obesvaradLage(i)).length;
       el.hidden = false;
       el.innerHTML = `<b>Nästa upp</b> — ${esc(FAS[PAGAENDE].label)}, utan det som väntar på svar, ` +
-        `sorterat på prio.` +
+        (ORD_PA ? 'i din ordning.' : 'sorterat på prio.') +
         (blockerade ? ` ${blockerade} blockerade ${blockerade === 1 ? 'post är' : 'poster är'} undantagna.` : '') +
         ` Klicka «Nästa upp» igen, eller «Alla», för att rensa.`;
       return;
@@ -546,7 +732,7 @@
       } else if (sortNyckel === 'prio') {
         d = (PRIO_ORDNING[a.prio] ?? 3) - (PRIO_ORDNING[b.prio] ?? 3);
       }
-      if (d === 0) d = a.t.localeCompare(b.t, 'sv');
+      if (d === 0) d = ORD_PA ? ITEMS.indexOf(a) - ITEMS.indexOf(b) : a.t.localeCompare(b.t, 'sv');
       return d * r;
     });
   }
@@ -596,8 +782,18 @@
     const meta = grupp === 'omrade'
       ? `<span class="bricka" style="--c:${f.color}"><span class="bprick"></span>${f.label}</span>`
       : `<span class="kategori" style="margin:0">${hl(it.omr)}</span>`;
+    const flyttbar = kanOrdna() && grupp === 'tid';
+    // Handtaget är vägen in för fingret och för tangentbordet. Med mus går hela
+    // kortet att dra; på en telefon måste kortet få rulla sidan i stället.
+    const handtag = flyttbar
+      ? `<button type="button" class="kdra" data-dra="${ITEMS.indexOf(it)}" aria-describedby="kdra-hjalp" ` +
+        `title="Dra för att flytta" aria-label="Flytta ${esc(it.t)}">` +
+        '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="currentColor"><circle cx="9" cy="6" r="1.7"/><circle cx="15" cy="6" r="1.7"/>' +
+        '<circle cx="9" cy="12" r="1.7"/><circle cx="15" cy="12" r="1.7"/><circle cx="9" cy="18" r="1.7"/><circle cx="15" cy="18" r="1.7"/></g></svg></button>'
+      : '';
     return `
-      <article class="kkort" draggable="true" data-i="${ITEMS.indexOf(it)}" style="--c:${f.color}">
+      <article class="kkort${flyttbar ? ' flyttbar' : ''}" draggable="${slappOppnarSession()}" data-i="${ITEMS.indexOf(it)}" style="--c:${f.color}">
+        ${handtag}
         <div class="krubrik" role="button" tabindex="0" data-oppna="${ITEMS.indexOf(it)}"
              aria-label="Öppna posten ${esc(it.t)}">${hl(it.t)}</div>
         <div class="kmeta">${obesvaradHTML(it)}${prioHTML(it, false)}${meta}
@@ -607,8 +803,26 @@
       </article>`;
   }
 
+  /** Utan sparad ordning, och i grupperingen på område, öppnar släppet en session. */
+  const slappOppnarSession = () => grupp === 'omrade' || ordLage === 'av' || ordLage === 'saknas';
+
+  function kanbanHjalp() {
+    if (slappOppnarSession())
+      return 'Dra ett kort till en annan kolumn för att flytta det — sidan sparar ingenting, men släppet öppnar direkt en session med en förifylld prompt som gör ändringen i dokumentet.' +
+        (ordLage === 'saknas' ? ' Den egna ordningen går inte att nå i den här vyn.'
+          : ORD_PA ? ' Ordningen ändrar du när sidan är grupperad på tid.' : '');
+    if (ordLage === 'vantar')
+      return ordSen ? 'Den sparade ordningen svarar inte än. Korten går att flytta så snart den är hämtad.' : 'Hämtar den sparade ordningen …';
+    if (ordLage === 'lasbar') return 'Du ser den sparade ordningen, men kan inte ändra den.';
+    if (ordLage === 'bruten') return 'Kontakten med den sparade ordningen är bruten. Ladda om sidan för att ändra.';
+    return 'Dra ett kort dit du vill ha det, uppåt, nedåt eller till en annan kolumn. Ordningen sparas direkt. På en telefon drar du i prickarna.';
+  }
+
   function ritaKanban() {
     const el = document.getElementById('panel-kanban');
+    const sidled = el.querySelector('.kbord')?.scrollLeft || 0;
+    const iFokus = el.contains(document.activeElement) && document.activeElement.closest('.kdra');
+    const fokusPost = iFokus ? iFokus._post : null;
     const items = synliga();
     if (!items.length) { el.innerHTML = tomtHTML(); return; }
     let grupperna_ = [];
@@ -634,9 +848,14 @@
     el.innerHTML = `
       <p class="klapp">
         <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 9l-3 3 3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M12 2v20" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path></svg>
-        Dra ett kort till en annan kolumn för att flytta det — sidan sparar ingenting, men släppet öppnar direkt en session med en förifylld prompt som gör ändringen i dokumentet.
+        ${kanbanHjalp()}
       </p>
+      <span id="kdra-hjalp" hidden>Pil upp och ned byter plats, pil vänster och höger byter kolumn.</span>
       <div class="kbord">${spalter}</div>`;
+    if (sidled) el.querySelector('.kbord').scrollLeft = sidled;
+    // Numren i data-dra gäller bara den här ritningen, så handtaget minns posten.
+    el.querySelectorAll('.kdra').forEach(h => { h._post = ITEMS[+h.dataset.dra]; });
+    if (fokusPost) el.querySelector(`[data-dra="${ITEMS.indexOf(fokusPost)}"]`)?.focus({ preventScroll: true });
   }
 
   // Släppet öppnar sessionen direkt — till skillnad från panelens ändringar,
@@ -671,7 +890,7 @@
 
   function ritaAllt() {
     ritaOversikt(); ritaPrioFilter(); ritaFilterrad();
-    ritaKort(); ritaTabell(); ritaKanban(); ritaSokmeta(); visaVy();
+    ritaKort(); ritaTabell(); ritaKanban(); ritaSokmeta(); ordRitaRad(); visaVy();
   }
 
   // ── Sökfältet ───────────────────────────────────────────────────
@@ -771,6 +990,134 @@
     const nu = grupp === 'omrade' ? (it && it.omr) : (it && it.fas);
     if (it && till && till !== nu) visaFlytt(it, till);
   });
+
+  // ── Kanban: den egna ordningen ──────────────────────────────────
+  /**
+   * Pekarhändelser och inte HTML5-drag: det senare finns inte på en telefon.
+   * Kortet självt ligger kvar, nedtonat; en kopia följer pekaren och en linje
+   * visar var kortet hamnar. Ingenting ändras förrän det släpps.
+   */
+  let drag = null;
+  const dragKort = () => kanban.querySelector(`.kkort[data-i="${ITEMS.indexOf(drag.it)}"]`);
+
+  kanban.addEventListener('pointerdown', (e) => {
+    if (drag || !kanOrdna() || grupp !== 'tid' || e.button !== 0) return;
+    const kort = e.target.closest('.kkort');
+    if (!kort) return;
+    const handtag = e.target.closest('.kdra');
+    if (!handtag && (e.pointerType !== 'mouse' || e.target.closest('a, button'))) return;
+    drag = { it: ITEMS[+kort.dataset.i], pekare: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY };
+  });
+
+  function dragBorja() {
+    const kort = dragKort();
+    const r = kort.getBoundingClientRect();
+    drag.dx = drag.x0 - r.left; drag.dy = drag.y0 - r.top;
+    drag.kopia = kort.cloneNode(true);
+    drag.kopia.className = 'kkort flyttbar kkopia';
+    drag.kopia.style.width = r.width + 'px';
+    drag.kopia.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(drag.kopia);
+    drag.linje = document.createElement('div');
+    drag.linje.className = 'kmarkor';
+    kort.classList.add('dras');
+    document.documentElement.setAttribute('data-drar', '');
+    drag.igang = dragPagar = true;
+    dragSteg();
+  }
+
+  /** En bildruta: kopian under pekaren, linjen på plats, och rullning vid kanterna. */
+  function dragSteg() {
+    if (!drag || !drag.igang) return;
+    drag.kopia.style.transform = `translate(${drag.x - drag.dx}px, ${drag.y - drag.dy}px)`;
+    const bord = kanban.querySelector('.kbord'), b = bord.getBoundingClientRect();
+    const kant = (v, min, max) => v < min + 56 ? -Math.min(14, (min + 56 - v) / 4) : v > max - 56 ? Math.min(14, (v - max + 56) / 4) : 0;
+    // Sidhuvudet ligger kvar överst, så det är under det som listan börjar.
+    scrollBy(0, kant(drag.y, document.querySelector('header.topp').getBoundingClientRect().bottom, innerHeight));
+    bord.scrollLeft += kant(drag.x, Math.max(0, b.left), Math.min(innerWidth, b.right));
+
+    // Kolumnen väljs på sidled bara: en kort kolumn bredvid en lång ska gå att
+    // släppa i också nedanför sitt sista kort.
+    const spalt = [...kanban.querySelectorAll('.kspalt')].find(s => {
+      const r = s.getBoundingClientRect();
+      return drag.x >= r.left && drag.x <= r.right;
+    }) || null;
+    kanban.querySelectorAll('.kspalt.slappyta').forEach(s => { if (s !== spalt) s.classList.remove('slappyta'); });
+    drag.spalt = spalt;
+    if (spalt) {
+      spalt.classList.add('slappyta');
+      const korten = [...spalt.querySelectorAll('.kkort:not(.dras)')];
+      const nasta = korten.find(k => { const r = k.getBoundingClientRect(); return drag.y < r.top + r.height / 2; }) || null;
+      drag.nasta = nasta; drag.sista = korten[korten.length - 1] || null;
+      const kropp = spalt.querySelector('.kspalt-kropp');
+      if (drag.linje.parentNode !== kropp || drag.linje.nextElementSibling !== nasta) kropp.insertBefore(drag.linje, nasta);
+    } else drag.linje.remove();
+    drag.ruta = requestAnimationFrame(dragSteg);
+  }
+
+  function dragSluta(slapp) {
+    const d = drag;
+    drag = null;
+    if (!d) return;
+    if (d.igang) {
+      cancelAnimationFrame(d.ruta);
+      d.kopia.remove(); d.linje.remove();
+      document.documentElement.removeAttribute('data-drar');
+      // Klicket som följer på släppet ska inte öppna posten.
+      setTimeout(() => { if (!drag) dragPagar = false; }, 60);
+      const n = (k) => ordNyckel.get(ITEMS[+k.dataset.i]);
+      const flyttat = slapp && d.spalt && ordFlyttaPost(d.it, d.spalt.dataset.nyckel,
+        d.nasta ? { fore: n(d.nasta) } : d.sista ? { efter: n(d.sista) } : {});
+      if (!flyttat) ritaKanban();
+    }
+    // Det som kom från lagringen under tiden.
+    if (ordVantandeSnap && !ordSparar) { const s = ordVantandeSnap; ordVantandeSnap = null; ordTaEmot(s); }
+  }
+
+  document.addEventListener('pointermove', (e) => {
+    if (!drag || e.pointerId !== drag.pekare) return;
+    drag.x = e.clientX; drag.y = e.clientY;
+    if (!drag.igang && Math.hypot(drag.x - drag.x0, drag.y - drag.y0) > 5) dragBorja();
+  });
+  document.addEventListener('pointerup', (e) => { if (drag && e.pointerId === drag.pekare) dragSluta(true); });
+  document.addEventListener('pointercancel', (e) => { if (drag && e.pointerId === drag.pekare) dragSluta(false); });
+  addEventListener('blur', () => dragSluta(false));
+
+  document.addEventListener('keydown', (e) => {
+    if (drag) { if (e.key === 'Escape') dragSluta(false); return; }
+    const h = e.target.closest?.('.kdra');
+    if (!h || !kanOrdna()) return;
+    const riktning = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key];
+    if (!riktning) return;
+    e.preventDefault();
+    const it = ITEMS[+h.dataset.dra];
+    const spalt = h.closest('.kspalt');
+    let till = it.fas, plats = {};
+    if (riktning[1]) {
+      const korten = [...spalt.querySelectorAll('.kkort')];
+      const granne = korten[korten.indexOf(h.closest('.kkort')) + riktning[1]];
+      if (!granne) return;
+      plats = { [riktning[1] < 0 ? 'fore' : 'efter']: ordNyckel.get(ITEMS[+granne.dataset.i]) };
+    } else {
+      const spalter = [...kanban.querySelectorAll('.kspalt')];
+      const granne = spalter[spalter.indexOf(spalt) + riktning[0]];
+      if (!granne) return;
+      till = granne.dataset.nyckel;
+    }
+    if (!ordFlyttaPost(it, till, plats)) return;
+    const nytt = kanban.querySelector(`[data-dra="${ITEMS.indexOf(it)}"]`);
+    if (!nytt) return;
+    nytt.focus({ preventScroll: true });
+    nytt.closest('.kkort').scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    const i = ITEMS.filter(x => x.fas === it.fas).indexOf(it) + 1;
+    document.getElementById('ordning-lage').textContent = `${it.t}: plats ${i} i ${FAS[it.fas].label}`;
+  });
+
+  document.getElementById('ordning-angra').addEventListener('click', () => {
+    if (kanOrdna() && ordHistorik.length) ordSatt(ordHistorik.pop());
+  });
+  document.getElementById('ordning-aterstall').addEventListener('click', () => ordAndra({ faser: {}, flytt: {} }));
+  document.getElementById('ordning-igen').addEventListener('click', () => { ordSpara(); ordRitaRad(); });
 
   // ── Tabellsortering ─────────────────────────────────────────────
   function sorteraPa(th) {
@@ -890,7 +1237,7 @@
   /** Fälten som går att ändra, och vad väljaren erbjuder för var och en. */
   const PP_FALT = {
     fas: () => ({
-      rubrik: 'Vilken leverans?',
+      rubrik: kanOrdna() ? 'Vilken leverans? Sparas direkt' : 'Vilken leverans?',
       val: FAS_ORDNING.map(k => ({ v: k, label: FAS[k].label, farg: FAS[k].color })),
     }),
     omr: () => ({
@@ -1115,7 +1462,11 @@
     // «obesvarad» har ett falskt värde i valen (`false`), och det är det enda
     // fältet där data-v-strängen inte redan är det riktiga värdet.
     const varde = falt === 'obesvarad' && b.dataset.v === 'false' ? false : b.dataset.v;
+    // Med sparad ordning är leveransen en flytt som alla andra: den görs här,
+    // sist i den nya fasen, i stället för att bli en rad i prompten.
+    if (falt === 'fas' && kanOrdna()) { delete utkast.fas; ordFlyttaPost(aktiv, varde); }
     // Väljs ursprungsvärdet tillbaka finns ingen ändring kvar att skicka.
+    else
     if (varde === ppUrsprung(falt)) delete utkast[falt]; else utkast[falt] = varde;
     ppStangValjare();
     ppRita();
@@ -1183,3 +1534,4 @@
   gruppTid.setAttribute('aria-pressed', String(grupp === 'tid'));
   gruppOmr.setAttribute('aria-pressed', String(grupp === 'omrade'));
   ritaAllt();
+  ordStarta();

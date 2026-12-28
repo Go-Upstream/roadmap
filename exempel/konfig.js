@@ -56,9 +56,14 @@ const K = {
 
   prioOrdning: { 'hög': 0, 'mellan': 1, 'låg': 2 },
 
+  // Läsaren får dra korten i valfri ordning och sidan minns den. Kräver att
+  // artefakten deklarerat `db`; se README, «Egen ordning». Utelämnas fältet
+  // öppnar ett släpp i Kanban en session, som förut.
+  sparaOrdning: true,
+
   sidfot: `
     <p style="margin:0">
-      <b>Ingenting sparas här.</b> Sidan är en läsvy, byggd ur repot.
+      <b>Posterna bor inte här.</b> Sidan är en läsvy, byggd ur repot.
     </p>`,
 
   kallor: `

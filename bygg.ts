@@ -76,7 +76,7 @@ type Konfig = {
 const ROT = process.cwd();
 
 /**
- * Motorns egen katalog: `mall.html`, `bas.css` och `motor.js`. De reser med
+ * Motorns egen katalog: `mall.html`, `bas.css`, `motor.js` och `ordning.js`. De reser med
  * motorn och läses därför relativt den, aldrig relativt projektet.
  */
 const HAR = import.meta.dirname;
@@ -269,7 +269,8 @@ const b = JSON.parse(las(byggefil)) as Bygge;
 
 const mall = readFileSync(join(HAR, "mall.html"), "utf8");
 const bas = readFileSync(join(HAR, "bas.css"), "utf8");
-const motor = readFileSync(join(HAR, "motor.js"), "utf8");
+// Ordningens räkning först: motorn använder den redan när den laddas.
+const motor = `${readFileSync(join(HAR, "ordning.js"), "utf8")}\n${readFileSync(join(HAR, "motor.js"), "utf8")}`;
 
 const tema = las(b.tema);
 kontrolleraTokens(bas, tema, b.tema);

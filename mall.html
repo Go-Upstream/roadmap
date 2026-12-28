@@ -97,6 +97,19 @@
   <div id="panel-tabell" class="panel" role="tabpanel" aria-labelledby="vy-tabell" hidden></div>
   <div id="panel-kanban" class="panel" role="tabpanel" aria-labelledby="vy-kanban" hidden></div>
 
+  <!-- Den egna ordningen: vad som är sparat, och vägen tillbaka till
+       dokumentet. Syns bara i ett projekt som slagit på K.sparaOrdning. -->
+  <div class="ordningsrad" id="ordningsrad" role="group" aria-label="Din ordning" hidden>
+    <p id="ordning-text" role="status"></p>
+    <div class="ordning-knappar">
+      <button type="button" id="ordning-igen" hidden>Försök igen</button>
+      <button type="button" id="ordning-angra" hidden>Ångra</button>
+      <button type="button" id="ordning-aterstall" title="Tillbaka till ordningen i dokumentet" hidden>Återställ</button>
+      <a id="ordning-for-in" target="_blank" rel="noopener" hidden>För in i dokumentet <span aria-hidden="true">→</span></a>
+    </div>
+  </div>
+  <p class="bara-uppläst" id="ordning-lage" role="status"></p>
+
   <footer class="fot">
 {{SIDFOT}}
     <!-- Bruksanvisningen hör till motorn, inte till projektet, och står därför
@@ -104,14 +117,19 @@
     <p style="margin:0">
       <b>Filterraden</b> överst: fylld prick är en leverans (de utesluter varandra), streckad ram är en flagga
       (den filtrerar på tvären och räknar inom det du valt). <b>«Nästa upp»</b> ger den pågående leveransen utan
-      det som väntar på svar, sorterat på prio. <b>Klart och bortvalt är dolt som förval</b> och fälls ut längst till höger.
+      det som väntar på svar, sorterat på prio eller i din egen ordning. <b>Klart och bortvalt är dolt som förval</b> och fälls ut längst till höger.
       <b>Prio</b> och <b>Gruppera</b> (Tid/Område) styr urval och indelning i alla tre vyerna — i Kanban blir grupperingen
       kolumndimensionen. Tabellen sorteras genom att klicka en kolumnrubrik.
     </p>
     <p style="margin:0">
       <b>Rubriken öppnar posten</b> — där står vad hinken och prio betyder, och där ändras postens sex fält.
       <b>Pennan ✎</b> öppnar samma panel med rubrik och beskrivning redigerbara, och <b>⊘</b> lägger posten åt sidan.
-      Ingenting sparas i sidan: varje ändring blir en prompt som du granskar innan sessionen startar.
+      Det du ändrar i texten sparas inte i sidan: varje ändring blir en prompt som du granskar innan sessionen startar.
+    </p>
+    <p style="margin:0" id="fot-ordning" hidden>
+      <b>Ordningen sparas här.</b> Dra korten i Kanban dit du vill ha dem, så följer kortvyn, tabellen och «Nästa upp»
+      med. Dokumentet ändras inte av det: «För in i dokumentet» öppnar en session som gör det. Ändras samma sak i
+      dokumentet efteråt är det dokumentet som gäller.
     </p>
 {{KALLOR}}
     <p class="motorstampel">{{MOTORSTAMPEL}}</p>
