@@ -36,6 +36,18 @@
       "artefakt": "https://claude.ai/code/artifact/19d5ea28-5e86-405e-b189-18dd99760e4f",
       "bygg": "npm run roadmap",
       "automerge": true
+    },
+    {
+      "repo": "Go-Upstream/osw",
+      "artefakt": "https://claude.ai/code/artifact/0e143dca-369d-43e1-9b5f-e234d8ccef8f",
+      "bygg": "npm run roadmap",
+      "automerge": false
+    },
+    {
+      "repo": "Go-Upstream/quizkeeper",
+      "artefakt": "https://claude.ai/code/artifact/3676b599-ad9d-4c3c-8641-3d015ef3aa69",
+      "bygg": "npm run roadmap",
+      "automerge": true
     }
   ]
 }
